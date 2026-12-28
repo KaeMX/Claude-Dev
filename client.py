@@ -3,6 +3,8 @@ Claude Remote Control Client
 
 Example client that talks to the remote_control.py server.
 
+The token is read from CLAUDE_REMOTE_TOKEN, the same variable the server uses.
+
 Usage:
     # Streaming (prints text as it arrives)
     python client.py "List all Python files in /tmp"
@@ -19,13 +21,21 @@ Usage:
 
 import argparse
 import json
+import os
 import sys
 
 import requests
 
 
+def auth_headers() -> dict:
+    token = os.environ.get("CLAUDE_REMOTE_TOKEN", "").strip()
+    return {"Authorization": f"Bearer {token}"} if token else {}
+
+
 def run_sync(base_url: str, payload: dict) -> None:
-    resp = requests.post(f"{base_url}/run/sync", json=payload, timeout=300)
+    resp = requests.post(
+        f"{base_url}/run/sync", json=payload, timeout=300, headers=auth_headers()
+    )
     resp.raise_for_status()
     data = resp.json()
     print(data["result"])
@@ -39,7 +49,7 @@ def run_stream(base_url: str, payload: dict) -> None:
         json=payload,
         stream=True,
         timeout=300,
-        headers={"Accept": "text/event-stream"},
+        headers={"Accept": "text/event-stream", **auth_headers()},
     ) as resp:
         resp.raise_for_status()
         for line in resp.iter_lines():
@@ -109,6 +119,10 @@ def main():
         sys.exit(1)
     except requests.HTTPError as exc:
         print(f"HTTP error: {exc}", file=sys.stderr)
+        if exc.response.status_code == 401:
+            print("Set CLAUDE_REMOTE_TOKEN to the server's token.", file=sys.stderr)
+        else:
+            print(exc.response.text, file=sys.stderr)
         sys.exit(1)
 
 
